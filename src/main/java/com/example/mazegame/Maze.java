@@ -42,7 +42,7 @@ public class Maze {
     }
 
     public static Maze sample() {
-        return randomMaze(11, 13);
+        return randomMaze(13, 17);
     }
 
     public static Maze randomMaze(int rows, int cols) {
@@ -57,46 +57,66 @@ public class Maze {
         Random rand = new Random();
         carve(grid, 1, 1, rand);
 
-        // Add extra loops so algorithms have multiple paths to compare
-        for (int i = 0; i < (rows * cols) / 15; i++) {
-            int r = 1 + rand.nextInt(rows - 2);
-            int c = 1 + rand.nextInt(cols - 2);
-            if (grid[r][c] == Tile.WALL) {
-                grid[r][c] = Tile.FLOOR;
+        // Create multiple distinct paths by knocking down divider walls between passages
+        List<Position> breakableWalls = new ArrayList<>();
+        for (int r = 2; r < rows - 2; r++) {
+            for (int c = 2; c < cols - 2; c++) {
+                if (grid[r][c] == Tile.WALL) {
+                    boolean horizontalBridge = grid[r][c - 1] == Tile.FLOOR && grid[r][c + 1] == Tile.FLOOR
+                            && grid[r - 1][c] == Tile.WALL && grid[r + 1][c] == Tile.WALL;
+                    boolean verticalBridge = grid[r - 1][c] == Tile.FLOOR && grid[r + 1][c] == Tile.FLOOR
+                            && grid[r][c - 1] == Tile.WALL && grid[r][c + 1] == Tile.WALL;
+                    if (horizontalBridge || verticalBridge) {
+                        breakableWalls.add(new Position(r, c));
+                    }
+                }
             }
         }
+        Collections.shuffle(breakableWalls, rand);
+        int extraPaths = Math.max(8, breakableWalls.size() / 4);
+        for (int i = 0; i < extraPaths && i < breakableWalls.size(); i++) {
+            Position w = breakableWalls.get(i);
+            grid[w.row()][w.col()] = Tile.FLOOR;
+        }
 
-        // Gather all open floor tiles except start (1, 1)
-        List<Position> openTiles = new ArrayList<>();
+        // Gather open tiles specifically in the last playable column (cols - 2)
+        int lastPlayableCol = cols - 2;
+        List<Position> lastColTiles = new ArrayList<>();
+        List<Position> otherOpenTiles = new ArrayList<>();
+
         for (int r = 1; r < rows - 1; r++) {
             for (int c = 1; c < cols - 1; c++) {
                 if (grid[r][c] == Tile.FLOOR && !(r == 1 && c == 1)) {
-                    openTiles.add(new Position(r, c));
+                    Position pos = new Position(r, c);
+                    if (c == lastPlayableCol) {
+                        lastColTiles.add(pos);
+                    } else {
+                        otherOpenTiles.add(pos);
+                    }
                 }
             }
         }
 
-        Collections.shuffle(openTiles, rand);
-
-        // Place Exit at the furthest open tile toward bottom-right
-        Position exitPos = openTiles.stream()
-                .max(Comparator.comparingInt(p -> p.row() + p.col()))
-                .orElse(openTiles.get(0));
+        // Pick a random row strictly inside the last playable column for the Exit
+        Collections.shuffle(lastColTiles, rand);
+        Position exitPos = lastColTiles.remove(0);
         grid[exitPos.row()][exitPos.col()] = Tile.EXIT;
-        openTiles.remove(exitPos);
 
-        // Place Treasures, Traps, and Doors
+        // Combine remaining open tiles for Treasures, Traps, and Doors
+        otherOpenTiles.addAll(lastColTiles);
+        Collections.shuffle(otherOpenTiles, rand);
+
         int idx = 0;
-        for (int i = 0; i < 3 && idx < openTiles.size(); i++, idx++) {
-            Position p = openTiles.get(idx);
+        for (int i = 0; i < 6 && idx < otherOpenTiles.size(); i++, idx++) {
+            Position p = otherOpenTiles.get(idx);
             grid[p.row()][p.col()] = Tile.TREASURE;
         }
-        for (int i = 0; i < 3 && idx < openTiles.size(); i++, idx++) {
-            Position p = openTiles.get(idx);
+        for (int i = 0; i < 6 && idx < otherOpenTiles.size(); i++, idx++) {
+            Position p = otherOpenTiles.get(idx);
             grid[p.row()][p.col()] = Tile.TRAP;
         }
-        for (int i = 0; i < 4 && idx < openTiles.size(); i++, idx++) {
-            Position p = openTiles.get(idx);
+        for (int i = 0; i < 7 && idx < otherOpenTiles.size(); i++, idx++) {
+            Position p = otherOpenTiles.get(idx);
             grid[p.row()][p.col()] = Tile.DOOR;
         }
 

@@ -27,6 +27,7 @@ public class Main extends Application {
     private final Label statsLabel = new Label("Moves: 0   Nodes: —");
     private final ComboBox<String> algorithmBox = new ComboBox<>();
     private final Map<String, SearchAlgorithm> algorithms = new LinkedHashMap<>();
+    private final Set<Maze.Position> exploredCells = new HashSet<>();
     private final Set<Maze.Position> pathCells = new HashSet<>();
     private Timeline clock;
 
@@ -78,7 +79,7 @@ public class Main extends Application {
 
         Label title = new Label("MAZE / RUNNER");
         title.setStyle("-fx-font-size:24px;-fx-font-weight:800;-fx-text-fill:#172033;");
-        Label legend = new Label("🟦 You    ⬛ Wall    🟨 Door    🟥 Trap    💎 Treasure    🟩 Exit");
+        Label legend = new Label("🟦 You   ⬛ Wall   🟨 Door   🟥 Trap   💎 Treasure   🟩 Exit   🟧 Explored");
 
         VBox top = new VBox(12, title, new Label("Find the exit. Maximize treasure points. Minimize your time."), actions, metrics);
         top.setAlignment(Pos.CENTER);
@@ -122,6 +123,7 @@ public class Main extends Application {
         for (int r = 0; r < maze.rows(); r++) {
             for (int c = 0; c < maze.cols(); c++) {
                 Maze.Tile t = maze.tileAt(r, c);
+                Maze.Position pos = new Maze.Position(r, c);
                 StackPane cell = new StackPane();
                 Rectangle bg = new Rectangle(CELL, CELL);
                 bg.setArcWidth(7);
@@ -135,8 +137,14 @@ public class Main extends Application {
                     case EXIT -> "#b8e6c7";
                     default -> "#ffffff";
                 };
-                if (pathCells.contains(new Maze.Position(r, c)) && t != Maze.Tile.WALL) {
-                    color = "#d8e8ff";
+
+                // Highlight explored cells first, then override with final path cells
+                if (t != Maze.Tile.WALL && t != Maze.Tile.EXIT) {
+                    if (pathCells.contains(pos)) {
+                        color = "#93c5fd"; // Blue for final route
+                    } else if (exploredCells.contains(pos)) {
+                        color = "#fde68a"; // Soft amber for algorithm exploration
+                    }
                 }
 
                 bg.setFill(Color.web(color));
@@ -166,7 +174,7 @@ public class Main extends Application {
     private void move(int dr, int dc) {
         if (finished || running) return;
         int nr = playerR, nc = playerC;
-        if (dr == 0 && dc == 0) { // reverse: return to the start
+        if (dr == 0 && dc == 0) {
             nr = 1;
             nc = 1;
         } else {
@@ -227,52 +235,65 @@ public class Main extends Application {
             return;
         }
 
+        exploredCells.clear();
         pathCells.clear();
-        pathCells.addAll(result.path());
-        statsLabel.setText("Moves: " + moves + "   Nodes: " + result.visitedNodes());
-        draw();
-
         running = true;
-        statusLabel.setText(algorithm.name() + " found a route. Playing it...");
-        List<Maze.Position> route = result.path();
-        Timeline playback = new Timeline();
 
-        for (int i = 1; i < route.size(); i++) {
-            final Maze.Position p = route.get(i);
-            playback.getKeyFrames().add(new KeyFrame(Duration.millis(i * 230), e -> {
-                playerR = p.row();
-                playerC = p.col();
-                moves++;
-                landOnTile();
+        List<Maze.Position> explored = result.explored();
+        List<Maze.Position> route = result.path();
+
+        statusLabel.setText(algorithm.name() + " is exploring the maze...");
+
+        // Stage 1: Animate the algorithm exploring nodes step-by-step
+        Timeline exploreTimeline = new Timeline();
+        int exploreDelayMs = 60; // Speed of exploration animation per node
+
+        for (int i = 0; i < explored.size(); i++) {
+            final Maze.Position p = explored.get(i);
+            final int count = i + 1;
+            exploreTimeline.getKeyFrames().add(new KeyFrame(Duration.millis((i + 1) * exploreDelayMs), e -> {
+                exploredCells.add(p);
+                statsLabel.setText("Moves: " + moves + "   Nodes: " + count);
                 draw();
-                if (maze.tileAt(playerR, playerC) == Maze.Tile.EXIT) {
-                    playbackStopHint();
-                }
             }));
         }
 
-        playback.setOnFinished(e -> {
-            running = false;
-            if (maze.tileAt(playerR, playerC) == Maze.Tile.EXIT) {
-                finish();
-            } else {
-                statusLabel.setText("Route playback complete.");
-            }
-        });
-        playback.play();
-    }
-
-    private void playbackStopHint() {
-    }
-
-    private void finish() {
-        finished = true;
-        long seconds = (System.currentTimeMillis() - startedAt) / 1000;
-        statusLabel.setText("🎉 Maze completed! Final score: " + score + " points in " + seconds + " seconds.");
-        updateMetrics();
-    }
-
-    private void reset() {
+        // Stage 2: Once exploration finishes, highlight the final path and move the agent
+        exploreTimeline.setOnFinished(ev -> {
+            pathCells.addAll(route);
+statsLabel.setText("Moves: " + moves + "   Nodes: " + result.visitedNodes());
+statusLabel.setText(algorithm.name() + " found the path! Moving agent to goal...");
+draw();
+Timeline moveTimeline = new Timeline();
+for (int i = 1; i < route.size(); i++) {
+final Maze.Position p = route.get(i);
+moveTimeline.getKeyFrames().add(new KeyFrame(Duration.millis(i * 200), e -> {
+playerR = p.row();
+playerC = p.col();
+moves++;
+landOnTile();
+draw();
+}));
+}
+moveTimeline.setOnFinished(e -> {
+running = false;
+if (maze.tileAt(playerR, playerC) == Maze.Tile.EXIT) {
+finish();
+} else {
+statusLabel.setText("Route playback complete.");
+}
+});
+moveTimeline.play();
+});
+exploreTimeline.play();
+}
+private void finish() {
+finished = true;
+long seconds = (System.currentTimeMillis() - startedAt) / 1000;
+statusLabel.setText("🎉 Maze completed! Final score: " + score + " points in " + seconds + " seconds.");
+updateMetrics();
+}
+private void reset() {
 maze = Maze.sample();
 playerR = 1;
 playerC = 1;
@@ -280,6 +301,7 @@ score = 0;
 moves = 0;
 finished = false;
 running = false;
+exploredCells.clear();
 pathCells.clear();
 startedAt = System.currentTimeMillis();
 statusLabel.setText("New maze ready. Collect treasure, avoid traps, reach the exit.");
