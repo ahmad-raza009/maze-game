@@ -26,7 +26,7 @@ public class Greedy implements SearchAlgorithm {
             var p = open.poll();
             explored.add(p);
             if (p.equals(goal))
-                return new SearchResult(PathSupport.reconstruct(parent, goal), seen.size(), true);
+                return new SearchResult(PathSupport.reconstruct(parent, goal), explored.size(), true, explored);
             for (var n : PathSupport.neighbors(maze, p))
                 if (seen.add(n)) {
                     parent.put(n, p);

@@ -36,8 +36,8 @@ public class Main extends Application {
         algorithms.put("DFS", new DFS());
         algorithms.put("BFS", new BFS());
         algorithms.put("A*", new AStar());
-        algorithms.put("Bidirectional BFS", new Bidirectional());
-        algorithms.put("Greedy Best-First", new Greedy());
+        algorithms.put("Bidirectional ", new Bidirectional());
+        algorithms.put("Greedy", new Greedy());
 
         maze = Maze.sample();
         startedAt = System.currentTimeMillis();
@@ -246,7 +246,7 @@ public class Main extends Application {
 
         // Stage 1: Animate the algorithm exploring nodes step-by-step
         Timeline exploreTimeline = new Timeline();
-        int exploreDelayMs = 60; // Speed of exploration animation per node
+        int exploreDelayMs = 100; // Speed of exploration animation per node
 
         for (int i = 0; i < explored.size(); i++) {
             final Maze.Position p = explored.get(i);

@@ -28,7 +28,7 @@ public class AStar implements SearchAlgorithm {
             if (!closed.add(p))
                 continue;
             if (p.equals(goal))
-                return new SearchResult(PathSupport.reconstruct(parent, goal), closed.size(), true);
+                return new SearchResult(PathSupport.reconstruct(parent, goal), explored.size(), true , explored);
             for (var n : PathSupport.neighbors(maze, p)) {
                 int tentative = g.get(p) + maze.movementCost(n);
                 if (tentative < g.getOrDefault(n, Integer.MAX_VALUE)) {
